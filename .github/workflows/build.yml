@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -54,7 +54,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists. Leaving its assets intact."
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" MenuClock-*.dmg \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "MenuClock $GITHUB_REF_NAME" \
-            --notes "Apple silicon · macOS 13+. Open the DMG and drag MenuClock to Applications. Ad hoc signed, without Apple notarization. 打开 DMG，将 MenuClock 拖入「应用程序」。未经 Apple 公证。"
+            --notes-from-tag
