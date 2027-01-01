@@ -4,6 +4,7 @@ struct SettingsView: View {
     @EnvironmentObject var settings: SettingsManager
     @EnvironmentObject var ticker: ClockTicker
     @StateObject private var launchAtLogin = LaunchAtLoginManager.shared
+    @ViewState private var updateStatus: UpdateChecker.Status = .idle
     @ViewState private var showingAdd = false
 
     private var language: AppLanguage { settings.language }
@@ -21,7 +22,8 @@ struct SettingsView: View {
                 .padding(20)
             }
         }
-        .frame(width: 536, height: 560)
+        .frame(width: 536, height: 620)
+        .navigationTitle(language.text("MenuClock Settings", "MenuClock 设置"))
         .sheet(isPresented: $showingAdd) {
             TimeZonePickerView { city in
                 settings.add(WorldClock(timeZoneIdentifier: city.timeZoneIdentifier, label: city.name))
@@ -199,12 +201,45 @@ struct SettingsView: View {
         .frame(height: 40)
     }
 
+    private var updateSection: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text("MenuClock \(UpdateChecker.installed)")
+                Spacer()
+                if case .checking = updateStatus {
+                    ProgressView().controlSize(.small)
+                    Text(language.text("Checking…", "正在检查…"))
+                } else {
+                    Button(language.text("Check for Updates…", "检查更新…")) {
+                        updateStatus = .checking
+                        Task { updateStatus = await UpdateChecker.check() }
+                    }
+                }
+            }
+            switch updateStatus {
+            case .idle, .checking:
+                EmptyView()
+            case .current:
+                Text(language.text("MenuClock is up to date.", "已是最新版本。"))
+            case .available(let version):
+                Link(language.text("View version \(version) on GitHub", "在 GitHub 查看 \(version) 版"),
+                     destination: UpdateChecker.releases)
+            case .failed:
+                Link(language.text("Check failed. View releases on GitHub.", "检查失败，前往 GitHub 查看发布版本。"),
+                     destination: UpdateChecker.releases)
+            }
+        }
+    }
+
     private var generalSection: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(language.text("General", "通用")).font(.headline)
             GroupBox {
                 VStack(spacing: 6) {
                     options(language.text("Language", "语言"), $settings.language) {
+                        $0.displayName(in: language)
+                    }
+                    options(language.text("Appearance", "外观"), $settings.appearance) {
                         $0.displayName(in: language)
                     }
                     row(language.text("Launch at Login", "登录时启动")) {
@@ -218,6 +253,8 @@ struct SettingsView: View {
                     if let error = launchAtLogin.lastError {
                         Text(error).font(.caption).foregroundStyle(.red)
                     }
+                    Divider()
+                    updateSection
                 }
                 .padding(8)
             }

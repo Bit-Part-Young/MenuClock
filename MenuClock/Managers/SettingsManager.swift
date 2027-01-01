@@ -49,6 +49,10 @@ final class SettingsManager: ObservableObject {
 
     private var localeObserver: AnyCancellable?
 
+    @Published var appearance: AppAppearance {
+        didSet { UserDefaults.standard.set(appearance.rawValue, forKey: Keys.appearance) }
+    }
+
     @Published var language: AppLanguage {
         didSet { UserDefaults.standard.set(language.rawValue, forKey: Keys.language) }
     }
@@ -105,6 +109,7 @@ final class SettingsManager: ObservableObject {
         static let menuBarMode = "menuBarMode"
         static let secondaryID = "secondaryClockID"
         static let useSecondaryReference = "useSecondaryReference"
+        static let appearance = "appearance"
         static let language = "language"
         static let showPrimaryLabel = "showPrimaryLabel"
         static let menuBarDateStyle = "menuBarDateStyle"
@@ -140,6 +145,8 @@ final class SettingsManager: ObservableObject {
         }
 
         self.useSecondaryReference = defaults.bool(forKey: Keys.useSecondaryReference)
+        self.appearance = defaults.string(forKey: Keys.appearance)
+            .flatMap(AppAppearance.init(rawValue:)) ?? .system
         self.language = defaults.string(forKey: Keys.language)
             .flatMap(AppLanguage.init(rawValue:)) ?? .system
 

@@ -25,6 +25,18 @@ enum AppLanguage: String, CaseIterable {
     }
 }
 
+enum AppAppearance: String, CaseIterable {
+    case system, light, dark
+
+    func displayName(in language: AppLanguage) -> String {
+        switch self {
+        case .system: return language.text("Follow System", "跟随系统")
+        case .light: return language.text("Light", "浅色")
+        case .dark: return language.text("Dark", "深色")
+        }
+    }
+}
+
 enum MenuBarMode: String, Codable, CaseIterable, Identifiable {
     case primaryOnly
     case secondaryOnly

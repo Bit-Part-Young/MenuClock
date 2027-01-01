@@ -6,9 +6,17 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var onboardingWindow: NSWindow?
 
+    private var appearanceObserver: AnyCancellable?
     private var languageObserver: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        appearanceObserver = SettingsManager.shared.$appearance.sink { mode in
+            switch mode {
+            case .system: NSApp.appearance = nil
+            case .light: NSApp.appearance = NSAppearance(named: .aqua)
+            case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
+            }
+        }
         languageObserver = SettingsManager.shared.$language.sink { [weak self] language in
             self?.onboardingWindow?.title = language.text("Welcome to MenuClock", "欢迎使用 MenuClock")
         }

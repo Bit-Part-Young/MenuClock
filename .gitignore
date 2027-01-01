@@ -1,5 +1,6 @@
 # Build artifacts
 build/*.zip
+build/*.dmg
 build/MenuClock
 build/MenuClock.app
 build/AppIcon.iconset

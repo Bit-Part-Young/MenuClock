@@ -33,11 +33,11 @@ jobs:
           test -s "$app/Contents/Resources/LICENSE"
           awk -F '\t' 'NF != 5 || !$5 {exit 1} END {if (!NR) exit 1}' "$app/Contents/Resources/cities.tsv"
           codesign --verify --strict "$app"
-          ditto -c -k --keepParent "$app" "build/MenuClock-$version-arm64.zip"
+          ./build/package_dmg.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: MenuClock-arm64
-          path: build/MenuClock-*-arm64.zip
+          path: build/MenuClock-*.dmg
           if-no-files-found: error
 
   release:
@@ -54,7 +54,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" MenuClock-*-arm64.zip \
+          gh release create "$GITHUB_REF_NAME" MenuClock-*.dmg \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "MenuClock $GITHUB_REF_NAME" \
-            --notes "Apple silicon · macOS 13+. Ad hoc signed, without Apple notarization. See the English and Chinese READMEs for setup."
+            --notes "Apple silicon · macOS 13+. Open the DMG and drag MenuClock to Applications. Ad hoc signed, without Apple notarization. 打开 DMG，将 MenuClock 拖入「应用程序」。未经 Apple 公证。"
