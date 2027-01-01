@@ -32,7 +32,7 @@ struct TimeZonePickerView: View {
         .onAppear {
             results = CityDatabase.shared.search("", limit: 200)
         }
-        .onChange(of: query) { newValue in
+        .onChange(of: query) { _, newValue in
             results = CityDatabase.shared.search(newValue, limit: 300)
         }
     }

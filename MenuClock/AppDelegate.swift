@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var languageObserver: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UpdateManager.shared.start()
         appearanceObserver = SettingsManager.shared.$appearance.sink { mode in
             switch mode {
             case .system: NSApp.appearance = nil
@@ -32,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func showOnboarding() {
         if let existing = onboardingWindow {
-            NSApp.activate(ignoringOtherApps: true)
+            NSApp.activate()
             existing.makeKeyAndOrderFront(nil)
             return
         }
@@ -53,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.setContentSize(NSSize(width: 480, height: 360))
         onboardingWindow = window
 
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         window.makeKeyAndOrderFront(nil)
     }
 }

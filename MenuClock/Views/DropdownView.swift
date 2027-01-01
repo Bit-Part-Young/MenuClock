@@ -3,6 +3,7 @@ import AppKit
 
 struct DropdownView: View {
     @EnvironmentObject var settings: SettingsManager
+    @StateObject private var updates = UpdateManager.shared
     @EnvironmentObject var ticker: ClockTicker
     @Environment(\.openWindow) private var openWindow
 
@@ -15,11 +16,18 @@ struct DropdownView: View {
                 ScrollView { worldClockSection }
                     .frame(height: 332)
             }
+            if case .available(let version) = updates.status {
+                Divider()
+                Link(settings.language.text("MenuClock \(version) Available", "发现新版本 \(version)"),
+                     destination: UpdateChecker.releases)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+            }
             Divider()
             footer
                 .padding(.vertical, 10)
         }
-        .frame(width: 288)
+        .frame(width: 260)
         .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -39,7 +47,7 @@ struct DropdownView: View {
         HStack(spacing: 12) {
             Button {
                 openWindow(id: "settings")
-                NSApp.activate(ignoringOtherApps: true)
+                NSApp.activate()
             } label: {
                 Label(settings.language.text("Settings", "设置"), systemImage: "gearshape")
                     .font(.callout)

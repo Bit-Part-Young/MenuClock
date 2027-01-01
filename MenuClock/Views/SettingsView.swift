@@ -4,7 +4,7 @@ struct SettingsView: View {
     @EnvironmentObject var settings: SettingsManager
     @EnvironmentObject var ticker: ClockTicker
     @StateObject private var launchAtLogin = LaunchAtLoginManager.shared
-    @ViewState private var updateStatus: UpdateChecker.Status = .idle
+    @StateObject private var updates = UpdateManager.shared
     @ViewState private var showingAdd = false
 
     private var language: AppLanguage { settings.language }
@@ -23,6 +23,10 @@ struct SettingsView: View {
             }
         }
         .frame(width: 536, height: 620)
+        .onAppear { launchAtLogin.refreshStatus() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            launchAtLogin.refreshStatus()
+        }
         .navigationTitle(language.text("MenuClock Settings", "MenuClock 设置"))
         .sheet(isPresented: $showingAdd) {
             TimeZonePickerView { city in
@@ -51,14 +55,14 @@ struct SettingsView: View {
         .padding(.vertical, 12)
     }
 
-    private func row<Control: View>(_ title: String, @ViewBuilder control: () -> Control) -> some View {
+    private func row<Control: View>(_ title: String, controlWidth: CGFloat? = nil, @ViewBuilder control: () -> Control) -> some View {
         HStack(spacing: 12) {
             Text(title)
             Spacer(minLength: 0)
             control()
                 .labelsHidden()
                 .accessibilityLabel(title)
-                .frame(width: 250, alignment: .trailing)
+                .frame(width: controlWidth, alignment: .trailing)
         }
         .frame(minHeight: 26)
     }
@@ -67,7 +71,7 @@ struct SettingsView: View {
         _ title: String, _ selection: Binding<Option>, name: (Option) -> String
     ) -> some View {
         let values = Array(Option.allCases)
-        return row(title) {
+        return row(title, controlWidth: 250) {
             SettingsPopUp(titles: values.map(name), selected: values.firstIndex(of: selection.wrappedValue)) {
                 selection.wrappedValue = values[$0]
             }
@@ -95,7 +99,7 @@ struct SettingsView: View {
                             }
                             .buttonStyle(.link)
                         } else {
-                            row(language.text("Secondary Clock", "第二时钟")) {
+                            row(language.text("Secondary Clock", "第二时钟"), controlWidth: 250) {
                                 let clocks = settings.worldClocks
                                 SettingsPopUp(titles: clocks.map(\.displayName),
                                               selected: clocks.firstIndex { $0.id == settings.secondaryClockID }) {
@@ -106,7 +110,7 @@ struct SettingsView: View {
                     }
 
                     if settings.menuBarMode == .primaryPlusSecondary && !settings.worldClocks.isEmpty {
-                        row(language.text("Time and Date Reference", "时间与日期基准")) {
+                        row(language.text("Time and Date Reference", "时间与日期基准"), controlWidth: 250) {
                             SettingsPopUp(
                                 titles: [language.text("Local Time", "本地时间"),
                                          language.text("Secondary Clock", "第二时钟")],
@@ -203,20 +207,27 @@ struct SettingsView: View {
 
     private var updateSection: some View {
         VStack(alignment: .leading, spacing: 5) {
+            row(language.text("Automatically Check for Updates", "自动检查更新")) {
+                Toggle("", isOn: $updates.automatic).toggleStyle(.switch).controlSize(.small)
+            }
+            if updates.automatic {
+                options(language.text("Check Frequency", "检查频率"), $updates.frequency) {
+                    $0.displayName(in: language)
+                }
+            }
             HStack {
                 Text("MenuClock \(UpdateChecker.installed)")
                 Spacer()
-                if case .checking = updateStatus {
+                if case .checking = updates.status {
                     ProgressView().controlSize(.small)
                     Text(language.text("Checking…", "正在检查…"))
                 } else {
                     Button(language.text("Check for Updates…", "检查更新…")) {
-                        updateStatus = .checking
-                        Task { updateStatus = await UpdateChecker.check() }
+                        updates.checkNow()
                     }
                 }
             }
-            switch updateStatus {
+            switch updates.status {
             case .idle, .checking:
                 EmptyView()
             case .current:
@@ -250,8 +261,21 @@ struct SettingsView: View {
                         .toggleStyle(.switch)
                         .controlSize(.small)
                     }
-                    if let error = launchAtLogin.lastError {
-                        Text(error).font(.caption).foregroundStyle(.red)
+                    if launchAtLogin.needsApproval || launchAtLogin.registrationFailed {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(launchAtLogin.needsApproval
+                                 ? language.text("Allow MenuClock in System Settings to finish setup.",
+                                                 "请在系统设置中允许 MenuClock 登录时启动。")
+                                 : language.text("macOS could not change the login item. Add or remove MenuClock.app under Open at Login in System Settings.",
+                                                 "macOS 未能更改登录项。请在系统设置的“登录时打开”列表中添加或移除 MenuClock.app。"))
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button(language.text("Open Login Items…", "打开登录项设置…")) {
+                                launchAtLogin.openLoginItems()
+                            }
+                            .buttonStyle(.link)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .font(.callout)
                     }
                     Divider()
                     updateSection

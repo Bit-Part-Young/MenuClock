@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 enum UpdateChecker {
@@ -34,6 +35,102 @@ enum UpdateChecker {
             return local.lexicographicallyPrecedes(latest) ? .available(version) : .current
         } catch {
             return .failed
+        }
+    }
+}
+
+enum UpdateFrequency: String, CaseIterable {
+    case daily, weekly, monthly
+
+    func displayName(in language: AppLanguage) -> String {
+        switch self {
+        case .daily: return language.text("Daily", "每天")
+        case .weekly: return language.text("Weekly", "每周")
+        case .monthly: return language.text("Monthly", "每月")
+        }
+    }
+
+    func next(after date: Date) -> Date {
+        let component: Calendar.Component
+        switch self {
+        case .daily: component = .day
+        case .weekly: component = .weekOfYear
+        case .monthly: component = .month
+        }
+        return Calendar.current.date(byAdding: component, value: 1, to: date)
+            ?? date.addingTimeInterval(86400)
+    }
+}
+
+@MainActor
+final class UpdateManager: ObservableObject {
+    static let shared = UpdateManager()
+    @Published private(set) var status: UpdateChecker.Status = .idle
+    @Published var automatic: Bool {
+        didSet {
+            defaults.set(automatic, forKey: "automaticUpdates")
+            checkIfDue()
+        }
+    }
+    @Published var frequency: UpdateFrequency {
+        didSet {
+            defaults.set(frequency.rawValue, forKey: "updateFrequency")
+            checkIfDue()
+        }
+    }
+
+    private let defaults: UserDefaults
+    private let check: () async -> UpdateChecker.Status
+    private var subscription: AnyCancellable?
+    private var retryAfter: Date?
+
+    init(defaults: UserDefaults = .standard,
+         check: @escaping () async -> UpdateChecker.Status = { await UpdateChecker.check() }) {
+        self.defaults = defaults
+        self.check = check
+        automatic = defaults.bool(forKey: "automaticUpdates")
+        frequency = defaults.string(forKey: "updateFrequency").flatMap(UpdateFrequency.init) ?? .weekly
+        if let version = defaults.string(forKey: "availableUpdate"),
+           let remote = UpdateChecker.components(version),
+           let local = UpdateChecker.components(UpdateChecker.installed),
+           local.lexicographicallyPrecedes(remote) {
+            status = .available(version)
+        }
+    }
+
+    func start() {
+        // Reuse the clock tick, including the first tick after wake.
+        subscription = ClockTicker.shared.$now.sink { [weak self] _ in self?.checkIfDue() }
+    }
+
+    func checkIfDue() {
+        guard automatic else { return }
+        let now = Date()
+        if let retryAfter, now < retryAfter { return }
+        if let last = defaults.object(forKey: "lastSuccessfulUpdateCheck") as? Date,
+           last <= now, now < frequency.next(after: last) { return }
+        checkNow(manual: false)
+    }
+
+    func checkNow(manual: Bool = true) {
+        if case .checking = status { return }
+        let previous = status
+        status = .checking
+        Task {
+            let result = await check()
+            if case .failed = result {
+                retryAfter = Date().addingTimeInterval(3600)
+                status = manual ? .failed : previous
+                return
+            }
+            defaults.set(Date(), forKey: "lastSuccessfulUpdateCheck")
+            retryAfter = nil
+            if case .available(let version) = result {
+                defaults.set(version, forKey: "availableUpdate")
+            } else {
+                defaults.removeObject(forKey: "availableUpdate")
+            }
+            status = result
         }
     }
 }

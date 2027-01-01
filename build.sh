@@ -15,7 +15,7 @@ BIN="build/MenuClock"
 echo "→ Compiling Swift sources…"
 swiftc \
   -sdk "$SDK" \
-  -target arm64-apple-macos13.0 \
+  -target arm64-apple-macos27.0 \
   -parse-as-library \
   -O \
   -o "$BIN" \
