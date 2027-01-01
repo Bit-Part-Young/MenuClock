@@ -5,34 +5,28 @@ struct MenuClockApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var settings = SettingsManager.shared
     @StateObject private var ticker = ClockTicker.shared
-    @StateObject private var calendarManager = CalendarManager.shared
-    @StateObject private var weatherManager = WeatherManager.shared
 
     var body: some Scene {
         MenuBarExtra {
             DropdownView()
                 .environmentObject(settings)
+                .environment(\.locale, settings.language.locale)
                 .environmentObject(ticker)
-                .environmentObject(calendarManager)
-                .environmentObject(weatherManager)
         } label: {
             MenuBarTitleView()
         }
         .menuBarExtraStyle(.window)
 
-        Window("MenuClock Settings", id: "settings") {
+        Window(settings.language.text("MenuClock Settings", "MenuClock 设置"), id: "settings") {
             SettingsView()
                 .environmentObject(settings)
-                .environmentObject(weatherManager)
+                .environment(\.locale, settings.language.locale)
                 .environmentObject(ticker)
-                .environmentObject(calendarManager)
-        }
-        .windowResizability(.contentSize)
-
-        Window("Meeting Planner", id: "meeting-planner") {
-            MeetingPlannerView()
-                .environmentObject(settings)
         }
         .windowResizability(.contentSize)
     }
 }
+
+// Select the property wrapper explicitly on SDKs that also export a State macro.
+// Standalone Command Line Tools may lack the SwiftUIMacros plugin.
+typealias ViewState<Value> = SwiftUI.State<Value>

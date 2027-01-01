@@ -3,9 +3,10 @@ import AppKit
 
 /// Search-any-city picker. Backed by the bundled GeoNames cities5000 dataset.
 struct TimeZonePickerView: View {
+    @EnvironmentObject var settings: SettingsManager
     @Environment(\.dismiss) private var dismiss
-    @State private var query: String = ""
-    @State private var results: [City] = []
+    @ViewState private var query: String = ""
+    @ViewState private var results: [City] = []
 
     let onPick: (City) -> Void
 
@@ -41,14 +42,14 @@ struct TimeZonePickerView: View {
     private var header: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Add a City")
+                Text(settings.language.text("Add a City", "添加城市"))
                     .font(.headline)
-                Text("Search any city worldwide")
+                Text(settings.language.text("Search any city worldwide", "搜索全球城市"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Button("Done") { dismiss() }
+            Button(settings.language.text("Done", "完成")) { dismiss() }
                 .keyboardShortcut(.cancelAction)
         }
         .padding(16)
@@ -58,7 +59,7 @@ struct TimeZonePickerView: View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
-            TextField("e.g. Cusco, Reykjavík, Chiang Mai…", text: $query)
+            TextField(settings.language.text("e.g. Cusco, Reykjavík, Chiang Mai…", "输入城市拼音或英文名，如 Beijing、London…"), text: $query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
             if !query.isEmpty {
@@ -120,10 +121,10 @@ struct TimeZonePickerView: View {
             Image(systemName: "globe")
                 .font(.system(size: 28))
                 .foregroundStyle(.tertiary)
-            Text("No cities found")
+            Text(settings.language.text("No cities found", "未找到城市"))
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            Text("Try a different spelling or the country name.")
+            Text(settings.language.text("Try a different spelling or the country name.", "请尝试其他拼写或输入国家名称。"))
                 .font(.caption)
                 .foregroundStyle(.tertiary)
         }
@@ -131,7 +132,7 @@ struct TimeZonePickerView: View {
     }
 
     private var attribution: some View {
-        Text("City data © GeoNames · CC BY 4.0")
+        Text(settings.language.text("City data © GeoNames · CC BY 4.0", "城市数据 © GeoNames · CC BY 4.0"))
             .font(.system(size: 9))
             .foregroundStyle(.tertiary)
             .padding(.vertical, 6)

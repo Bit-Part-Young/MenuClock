@@ -20,8 +20,8 @@ body:
     id: menuclock-version
     attributes:
       label: MenuClock Version
-      description: "Found in Settings → About (ℹ button)"
-      placeholder: "1.0"
+      description: "Select MenuClock.app in Finder and choose Get Info."
+      placeholder: "1.2.0"
     validations:
       required: true
 

@@ -1,15 +1,42 @@
 import Foundation
 
+enum AppLanguage: String, CaseIterable {
+    case system
+    case english = "en"
+    case chinese = "zh-Hans"
+
+    func resolved(for languages: [String] = Locale.preferredLanguages) -> Self {
+        guard self == .system else { return self }
+        return languages.first?.hasPrefix("zh") == true ? .chinese : .english
+    }
+
+    func displayName(in language: AppLanguage) -> String {
+        switch self {
+        case .system: return language.text("Follow System", "跟随系统")
+        case .english: return "English"
+        case .chinese: return "简体中文"
+        }
+    }
+
+    var locale: Locale { Locale(identifier: resolved() == .chinese ? "zh_CN" : "en_US") }
+
+    func text(_ english: String, _ chinese: String) -> String {
+        resolved() == .chinese ? chinese : english
+    }
+}
+
 enum MenuBarMode: String, Codable, CaseIterable, Identifiable {
     case primaryOnly
+    case secondaryOnly
     case primaryPlusSecondary
 
     var id: String { rawValue }
 
-    var displayName: String {
+    func displayName(in language: AppLanguage) -> String {
         switch self {
-        case .primaryOnly: return "Local time only"
-        case .primaryPlusSecondary: return "Local + secondary clock"
+        case .primaryOnly: return language.text("Local Only", "仅本地时间")
+        case .secondaryOnly: return language.text("Secondary Only", "仅第二时钟")
+        case .primaryPlusSecondary: return language.text("Local + Secondary", "本地和第二时钟")
         }
     }
 }
@@ -21,11 +48,11 @@ enum TimeFormatStyle: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var displayName: String {
+    func displayName(in language: AppLanguage) -> String {
         switch self {
-        case .automatic:      return "Automatic (follow system)"
-        case .twelveHour:     return "12-hour (1:45 PM)"
-        case .twentyFourHour: return "24-hour (13:45)"
+        case .automatic:      return language.text("Automatic (Follow System)", "自动（跟随系统）")
+        case .twelveHour:     return language.text("12-Hour (1:45 PM)", "12小时制（下午1:45）")
+        case .twentyFourHour: return language.text("24-Hour (13:45)", "24小时制（13:45）")
         }
     }
 
@@ -48,12 +75,12 @@ enum MenuBarDateStyle: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var displayName: String {
+    func displayName(in language: AppLanguage) -> String {
         switch self {
-        case .hidden: return "Hidden"
-        case .short:  return "Day only (Thu)"
-        case .medium: return "Day + date (Thu Apr 10)"
-        case .full:   return "Full (Thursday, April 10)"
+        case .hidden: return language.text("Hidden", "隐藏")
+        case .short:  return language.text("Day Only (Thu)", "仅星期（周四）")
+        case .medium: return language.text("Day + Date (Thu Apr 10)", "星期和日期（4月10日周四）")
+        case .full:   return language.text("Full (Thursday, April 10)", "完整日期（4月10日星期四）")
         }
     }
 
@@ -72,10 +99,10 @@ enum MenuBarClockOrder: String, Codable, CaseIterable, Identifiable {
     case secondaryFirst
 
     var id: String { rawValue }
-    var displayName: String {
+    func displayName(in language: AppLanguage) -> String {
         switch self {
-        case .localFirst:     return "Local · Secondary"
-        case .secondaryFirst: return "Secondary · Local"
+        case .localFirst:     return language.text("Local · Secondary", "本地 · 第二时钟")
+        case .secondaryFirst: return language.text("Secondary · Local", "第二时钟 · 本地")
         }
     }
 }
@@ -85,10 +112,10 @@ enum MenuBarDatePosition: String, Codable, CaseIterable, Identifiable {
     case trailing
 
     var id: String { rawValue }
-    var displayName: String {
+    func displayName(in language: AppLanguage) -> String {
         switch self {
-        case .leading:  return "Before clocks"
-        case .trailing: return "After clocks"
+        case .leading:  return language.text("Before Clocks", "时钟之前")
+        case .trailing: return language.text("After Clocks", "时钟之后")
         }
     }
 }
@@ -103,14 +130,14 @@ enum MenuBarSeparator: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var displayName: String {
+    func displayName(in language: AppLanguage) -> String {
         switch self {
-        case .bullet:    return "Bullet  •"
-        case .middleDot: return "Middle dot  ·"
-        case .pipe:      return "Pipe  |"
-        case .dash:      return "Dash  —"
-        case .slash:     return "Slash  /"
-        case .space:     return "Just spacing"
+        case .bullet:    return language.text("Bullet  •", "圆点  •")
+        case .middleDot: return language.text("Middle Dot  ·", "中点  ·")
+        case .pipe:      return language.text("Pipe  |", "竖线  |")
+        case .dash:      return language.text("Dash  —", "长横线  —")
+        case .slash:     return language.text("Slash  /", "斜线  /")
+        case .space:     return language.text("Space", "空格")
         }
     }
 }

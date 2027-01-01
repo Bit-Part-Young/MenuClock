@@ -24,8 +24,8 @@ SOFTWARE.
 
 Third-party data:
 
-* City data: GeoNames cities5000 — © GeoNames, licensed under CC BY 4.0
-  (https://www.geonames.org)
-
-* Weather data: Open-Meteo — free for non-commercial use under CC BY 4.0
-  (https://open-meteo.com)
+* City data © GeoNames (https://www.geonames.org/), CC BY 4.0
+  https://creativecommons.org/licenses/by/4.0/
+  The bundled table combines selected columns from cities5000 and
+  admin1CodesASCII and sorts cities by population.
+  Source: https://download.geonames.org/export/dump/

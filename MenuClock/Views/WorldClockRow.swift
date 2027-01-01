@@ -3,18 +3,13 @@ import SwiftUI
 struct WorldClockRow: View {
     let clock: WorldClock
     let now: Date
-    let weather: WeatherSnapshot?
+    @EnvironmentObject var settings: SettingsManager
     var isLocal: Bool = false
 
     private var remoteHour: Int {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = clock.timeZone
         return cal.component(.hour, from: now)
-    }
-
-    /// Daytime = 7 AM to 9 PM (generous), everything else is night.
-    private var isDaytime: Bool {
-        (7..<21).contains(remoteHour)
     }
 
     private var dayNightSymbol: String {
@@ -36,83 +31,74 @@ struct WorldClockRow: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) {
-                    if isLocal {
-                        Image(systemName: "location.fill")
-                            .font(.system(size: 9))
-                            .foregroundStyle(.tint)
-                    }
-                    Text(clock.displayName)
-                        .font(.system(size: 13, weight: .medium))
-                        .lineLimit(1)
-                }
-                HStack(spacing: 4) {
-                    Image(systemName: dayNightSymbol)
-                        .font(.system(size: 8))
-                        .foregroundStyle(dayNightColor)
-                    Text(isLocal ? "Local" : dayLabel)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                }
+        HStack(spacing: 10) {
+            Image(systemName: dayNightSymbol)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(dayNightColor)
+                .frame(width: 28, height: 28)
+                .background(dayNightColor.opacity(0.13), in: Circle())
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(clock.displayName)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+                    .help(clock.displayName)
+                Text(subtitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-
-            Spacer(minLength: 8)
-
-            if let weather {
-                HStack(spacing: 3) {
-                    Image(systemName: weather.sfSymbol)
-                        .font(.system(size: 11))
-                        .symbolRenderingMode(.multicolor)
-                    Text(weather.formattedTemperature)
-                        .font(.system(size: 11, weight: .medium))
-                        .monospacedDigit()
-                }
-                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(TimeFormatting.timeString(for: now, in: clock.timeZone))
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .monospacedDigit()
+                Text(dateLabel)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
             }
-
-            Text(timeString)
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(isDaytime ? .primary : .secondary)
+            .fixedSize()
         }
-        .padding(.vertical, 4)
-        .padding(.horizontal, 4)
+        .padding(.vertical, 9)
+        .accessibilityElement(children: .combine)
     }
 
-    private var timeString: String {
-        TimeFormatting.timeString(for: now, in: clock.timeZone)
+    private var subtitle: String {
+        let language = settings.language
+        if let reference = settings.referenceClock {
+            if clock.id == reference.id { return language.text("Reference Time", "基准时间") }
+        } else if isLocal {
+            return language.text("Local Time", "本地时间")
+        }
+        let minutes = (clock.timeZone.secondsFromGMT(for: now) - settings.referenceZone.secondsFromGMT(for: now)) / 60
+        if minutes == 0 {
+            return language.text("Same Time", "相同时间")
+        }
+        let sign = minutes < 0 ? "−" : "+"
+        let hours = abs(minutes) / 60
+        let remainder = abs(minutes) % 60
+        let offset = remainder == 0
+            ? language.text("\(hours)h", "\(hours) 小时")
+            : String(format: "%d:%02d", hours, remainder)
+        return "\(dayLabel) · \(sign)\(offset)"
+    }
+
+    private var dateLabel: String {
+        let formatter = DateFormatter()
+        formatter.locale = settings.language.locale
+        formatter.timeZone = clock.timeZone
+        formatter.setLocalizedDateFormatFromTemplate("EEEMMMd")
+        return formatter.string(from: now)
     }
 
     private var dayLabel: String {
-        var localCal = Calendar(identifier: .gregorian)
-        localCal.timeZone = .current
-        var remoteCal = Calendar(identifier: .gregorian)
-        remoteCal.timeZone = clock.timeZone
-
-        let localComps = localCal.dateComponents([.year, .month, .day], from: now)
-        let remoteComps = remoteCal.dateComponents([.year, .month, .day], from: now)
-
-        var neutral = Calendar(identifier: .gregorian)
-        neutral.timeZone = TimeZone(identifier: "UTC") ?? .current
-
-        guard let localDate = neutral.date(from: localComps),
-              let remoteDate = neutral.date(from: remoteComps) else {
-            return ""
-        }
-
-        let diff = neutral.dateComponents([.day], from: localDate, to: remoteDate).day ?? 0
-        switch diff {
-        case 0: return "Today"
-        case 1: return "Tomorrow"
-        case -1: return "Yesterday"
-        default:
-            let fmt = DateFormatter()
-            fmt.locale = .current
-            fmt.timeZone = clock.timeZone
-            fmt.setLocalizedDateFormatFromTemplate("EEEMMMd")
-            return fmt.string(from: now)
+        let language = settings.language
+        switch TimeFormatting.dayDifference(at: now, in: clock.timeZone, from: settings.referenceZone) {
+        case 0: return language.text("Today", "今天")
+        case 1: return language.text("Tomorrow", "明天")
+        case -1: return language.text("Yesterday", "昨天")
+        case let days: return language.text("\(days)d", "\(days) 天")
         }
     }
 }

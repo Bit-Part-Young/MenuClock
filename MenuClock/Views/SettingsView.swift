@@ -1,510 +1,268 @@
 import SwiftUI
-import EventKit
 
 struct SettingsView: View {
     @EnvironmentObject var settings: SettingsManager
-    @EnvironmentObject var weatherManager: WeatherManager
     @EnvironmentObject var ticker: ClockTicker
-    @EnvironmentObject var calendarManager: CalendarManager
     @StateObject private var launchAtLogin = LaunchAtLoginManager.shared
-    @State private var showingAdd = false
+    @ViewState private var showingAdd = false
+
+    private var language: AppLanguage { settings.language }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                header
-                Divider()
-                generalSection
-                    .padding(16)
-                Divider()
-                menuBarSection
-                    .padding(16)
-                Divider()
-                weatherSection
-                    .padding(16)
-                Divider()
-                eventsSection
-                    .padding(16)
-                Divider()
-                worldClocksSection
+        VStack(spacing: 0) {
+            preview
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    displaySection
+                    clocksSection
+                    generalSection
+                }
+                .padding(20)
             }
         }
-        .frame(width: 540, height: 720)
+        .frame(width: 536, height: 560)
         .sheet(isPresented: $showingAdd) {
             TimeZonePickerView { city in
-                settings.add(WorldClock(
-                    timeZoneIdentifier: city.timeZoneIdentifier,
-                    label: city.name,
-                    latitude: city.latitude,
-                    longitude: city.longitude
-                ))
+                settings.add(WorldClock(timeZoneIdentifier: city.timeZoneIdentifier, label: city.name))
             }
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "clock.badge")
-                .font(.title2)
+    private var preview: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "menubar.rectangle")
                 .foregroundStyle(.tint)
-            Text("MenuClock")
-                .font(.headline)
-            Spacer()
-            Button {
-                if let delegate = NSApp.delegate as? AppDelegate {
-                    delegate.showAbout()
+            Text(language.text("Preview", "预览"))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            Text(MenuBarViewModel.compute(now: ticker.now, settings: settings))
+                .font(.system(size: 14, weight: .semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 7))
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+
+    private func row<Control: View>(_ title: String, @ViewBuilder control: () -> Control) -> some View {
+        HStack(spacing: 12) {
+            Text(title)
+            Spacer(minLength: 0)
+            control()
+                .labelsHidden()
+                .accessibilityLabel(title)
+                .frame(width: 250, alignment: .trailing)
+        }
+        .frame(minHeight: 26)
+    }
+
+    private func options<Option: CaseIterable & Hashable>(
+        _ title: String, _ selection: Binding<Option>, name: (Option) -> String
+    ) -> some View {
+        let values = Array(Option.allCases)
+        return row(title) {
+            SettingsPopUp(titles: values.map(name), selected: values.firstIndex(of: selection.wrappedValue)) {
+                selection.wrappedValue = values[$0]
+            }
+        }
+    }
+
+    private var displaySection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(language.text("Menu Bar Display", "菜单栏显示")).font(.headline)
+            GroupBox {
+                VStack(spacing: 6) {
+                    Picker(language.text("Clocks", "时钟"), selection: $settings.menuBarMode) {
+                        ForEach(MenuBarMode.allCases) { mode in
+                            Text(mode.displayName(in: language)).tag(mode)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .padding(.bottom, 4)
+
+                    if settings.menuBarMode != .primaryOnly {
+                        if settings.worldClocks.isEmpty {
+                            Button(language.text("Add a City for the Secondary Clock", "为第二时钟添加城市")) {
+                                showingAdd = true
+                            }
+                            .buttonStyle(.link)
+                        } else {
+                            row(language.text("Secondary Clock", "第二时钟")) {
+                                let clocks = settings.worldClocks
+                                SettingsPopUp(titles: clocks.map(\.displayName),
+                                              selected: clocks.firstIndex { $0.id == settings.secondaryClockID }) {
+                                    settings.secondaryClockID = clocks[$0].id
+                                }
+                            }
+                        }
+                    }
+
+                    if settings.menuBarMode == .primaryPlusSecondary && !settings.worldClocks.isEmpty {
+                        row(language.text("Time and Date Reference", "时间与日期基准")) {
+                            SettingsPopUp(
+                                titles: [language.text("Local Time", "本地时间"),
+                                         language.text("Secondary Clock", "第二时钟")],
+                                selected: settings.useSecondaryReference ? 1 : 0
+                            ) { settings.useSecondaryReference = $0 == 1 }
+                        }
+                        options(language.text("Clock Order", "时钟顺序"), $settings.menuBarClockOrder) {
+                            $0.displayName(in: language)
+                        }
+                        options(language.text("Separator", "分隔符"), $settings.menuBarSeparator) {
+                            $0.displayName(in: language)
+                        }
+                        row(language.text("Local Time Zone Label", "显示本地时区标签")) {
+                            Toggle("", isOn: $settings.showPrimaryLabel).toggleStyle(.switch).controlSize(.small)
+                        }
+                    }
+
+                    Divider().padding(.vertical, 2)
+                    options(language.text("Time Format", "时间格式"), $settings.timeFormat) {
+                        $0.displayName(in: language)
+                    }
+                    options(language.text("Date Format", "日期格式"), $settings.menuBarDateStyle) {
+                        $0.displayName(in: language)
+                    }
+                    if settings.menuBarDateStyle != .hidden {
+                        options(language.text("Date Position", "日期位置"), $settings.menuBarDatePosition) {
+                            $0.displayName(in: language)
+                        }
+                    }
                 }
+                .padding(8)
+            }
+        }
+    }
+
+    private var clocksSection: some View {
+        VStack(spacing: 7) {
+            HStack {
+                Text(language.text("World Clocks", "世界时钟")).font(.headline)
+                Spacer()
+                Button { showingAdd = true } label: {
+                    Label(language.text("Add City", "添加城市"), systemImage: "plus")
+                }
+                .controlSize(.small)
+            }
+            GroupBox {
+                if settings.worldClocks.isEmpty {
+                    Text(language.text("Add a city to see its time in the dropdown.", "添加城市后，可在下拉面板中查看当地时间。"))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                } else {
+                    List {
+                        ForEach(settings.worldClocks) { clock in
+                            clockRow(clock)
+                        }
+                        .onMove { settings.move(from: $0, to: $1) }
+                        .onDelete { settings.remove(at: $0) }
+                    }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .frame(height: CGFloat(min(settings.worldClocks.count, 3)) * 48)
+                }
+            }
+        }
+    }
+
+    private func clockRow(_ clock: WorldClock) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "line.3.horizontal").foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                TextField(WorldClock.prettify(identifier: clock.timeZoneIdentifier), text: Binding(
+                    get: { clock.label },
+                    set: { settings.updateLabel(id: clock.id, label: $0) }
+                ))
+                .textFieldStyle(.plain)
+                .fontWeight(.medium)
+                .help(language.text("Edit city label", "编辑城市标签"))
+                Text(clock.timeZoneIdentifier).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(TimeFormatting.timeString(for: ticker.now, in: clock.timeZone))
+                .monospacedDigit()
+                .fixedSize()
+            Button {
+                settings.worldClocks.removeAll { $0.id == clock.id }
             } label: {
-                Label("About", systemImage: "info.circle")
+                Label(language.text("Remove City", "移除城市"), systemImage: "minus.circle")
                     .labelStyle(.iconOnly)
             }
             .buttonStyle(.borderless)
-            .help("About MenuClock")
         }
-        .padding(16)
+        .frame(height: 40)
     }
 
     private var generalSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("General")
-                .font(.subheadline.weight(.semibold))
-
-            Toggle("Launch at login", isOn: Binding(
-                get: { launchAtLogin.isEnabled },
-                set: { launchAtLogin.setEnabled($0) }
-            ))
-            .font(.callout)
-
-            if let err = launchAtLogin.lastError {
-                Text(err)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            }
-
-            HStack {
-                Text("Time format:")
-                    .font(.callout)
-                Picker("", selection: $settings.timeFormat) {
-                    ForEach(TimeFormatStyle.allCases) { style in
-                        Text(style.displayName).tag(style)
+        VStack(alignment: .leading, spacing: 7) {
+            Text(language.text("General", "通用")).font(.headline)
+            GroupBox {
+                VStack(spacing: 6) {
+                    options(language.text("Language", "语言"), $settings.language) {
+                        $0.displayName(in: language)
+                    }
+                    row(language.text("Launch at Login", "登录时启动")) {
+                        Toggle("", isOn: Binding(
+                            get: { launchAtLogin.isEnabled },
+                            set: { launchAtLogin.setEnabled($0) }
+                        ))
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                    }
+                    if let error = launchAtLogin.lastError {
+                        Text(error).font(.caption).foregroundStyle(.red)
                     }
                 }
-                .labelsHidden()
-                .frame(maxWidth: 260)
+                .padding(8)
             }
-
-            HStack {
-                Text("Show date:")
-                    .font(.callout)
-                Picker("", selection: $settings.menuBarDateStyle) {
-                    ForEach(MenuBarDateStyle.allCases) { style in
-                        Text(style.displayName).tag(style)
-                    }
-                }
-                .labelsHidden()
-                .frame(maxWidth: 260)
-            }
-        }
-    }
-
-    private var eventsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Calendar Events")
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                if calendarManager.isAuthorized && !calendarManager.availableCalendars.isEmpty {
-                    Text(enabledSummary)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-            }
-
-            if !calendarManager.isAuthorized {
-                Text("Calendar access not granted yet — open the menu bar dropdown and click \"Grant Access\".")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else if calendarManager.availableCalendars.isEmpty {
-                Text("No calendars found.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                HStack(spacing: 12) {
-                    Button("Enable All") { setAll(enabled: true) }
-                    Button("Disable All") { setAll(enabled: false) }
-                }
-                .buttonStyle(.link)
-                .font(.caption)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(groupedCalendars, id: \.0) { group in
-                        CalendarSourceDisclosure(
-                            sourceTitle: group.0,
-                            calendars: group.1,
-                            enabledIDs: $settings.enabledCalendarIdentifiers,
-                            allCalendars: calendarManager.availableCalendars,
-                            onChange: { Task { await calendarManager.refresh() } }
-                        )
-                    }
-                }
-            }
-        }
-        .task {
-            await calendarManager.refresh()
-        }
-    }
-
-    private var groupedCalendars: [(String, [EKCalendar])] {
-        let groups = Dictionary(grouping: calendarManager.availableCalendars) { $0.source.title }
-        return groups
-            .map { key, value in
-                (key, value.sorted {
-                    $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
-                })
-            }
-            .sorted { $0.0.localizedCaseInsensitiveCompare($1.0) == .orderedAscending }
-    }
-
-    private var enabledSummary: String {
-        let total = calendarManager.availableCalendars.count
-        let enabled: Int
-        if settings.enabledCalendarIdentifiers.isEmpty {
-            enabled = total
-        } else {
-            // Count only those that still exist (defensive against removed calendars).
-            let valid = Set(calendarManager.availableCalendars.map(\.calendarIdentifier))
-            enabled = settings.enabledCalendarIdentifiers.intersection(valid).count
-        }
-        return "\(enabled) of \(total) on"
-    }
-
-    private func setAll(enabled: Bool) {
-        let allIDs = Set(calendarManager.availableCalendars.map(\.calendarIdentifier))
-        settings.enabledCalendarIdentifiers = enabled ? allIDs : []
-        Task { await calendarManager.refresh() }
-    }
-
-    private var menuBarSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Menu Bar Display")
-                .font(.subheadline.weight(.semibold))
-
-            Picker("", selection: $settings.menuBarMode) {
-                ForEach(MenuBarMode.allCases) { mode in
-                    Text(mode.displayName).tag(mode)
-                }
-            }
-            .pickerStyle(.radioGroup)
-            .labelsHidden()
-
-            if settings.menuBarMode == .primaryPlusSecondary {
-                if settings.worldClocks.isEmpty {
-                    Text("Add a world clock below to pick a secondary clock.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("Secondary:")
-                                .font(.callout)
-                            Picker("", selection: secondaryBinding) {
-                                ForEach(settings.worldClocks) { clock in
-                                    Text(clock.displayName).tag(Optional(clock.id))
-                                }
-                            }
-                            .labelsHidden()
-                            .frame(maxWidth: 240)
-                        }
-
-                        HStack {
-                            Text("Separator:")
-                                .font(.callout)
-                            Picker("", selection: $settings.menuBarSeparator) {
-                                ForEach(MenuBarSeparator.allCases) { sep in
-                                    Text(sep.displayName).tag(sep)
-                                }
-                            }
-                            .labelsHidden()
-                            .frame(maxWidth: 240)
-                        }
-
-                        HStack {
-                            Text("Clock order:")
-                                .font(.callout)
-                            Picker("", selection: $settings.menuBarClockOrder) {
-                                ForEach(MenuBarClockOrder.allCases) { order in
-                                    Text(order.displayName).tag(order)
-                                }
-                            }
-                            .labelsHidden()
-                            .frame(maxWidth: 240)
-                        }
-
-                        Toggle("Show local time zone label", isOn: $settings.showPrimaryLabel)
-                            .font(.callout)
-
-                        if settings.menuBarDateStyle != .hidden {
-                            HStack {
-                                Text("Date position:")
-                                    .font(.callout)
-                                Picker("", selection: $settings.menuBarDatePosition) {
-                                    ForEach(MenuBarDatePosition.allCases) { pos in
-                                        Text(pos.displayName).tag(pos)
-                                    }
-                                }
-                                .labelsHidden()
-                                .frame(maxWidth: 240)
-                            }
-                        }
-
-                        menuBarPreview
-                    }
-                }
-            }
-        }
-    }
-
-    private var menuBarPreview: some View {
-        HStack(spacing: 8) {
-            Text("Preview:")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text(MenuBarViewModel.compute(now: ticker.now, settings: settings))
-                .font(.system(size: 13, weight: .medium))
-                .monospacedDigit()
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(Color.secondary.opacity(0.12))
-                )
-        }
-        .padding(.top, 4)
-    }
-
-    private var secondaryBinding: Binding<UUID?> {
-        Binding(
-            get: { settings.secondaryClockID ?? settings.worldClocks.first?.id },
-            set: { settings.secondaryClockID = $0 }
-        )
-    }
-
-    private var weatherSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Weather")
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                Toggle("", isOn: $settings.weatherEnabled)
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .onChange(of: settings.weatherEnabled) { enabled in
-                        if enabled {
-                            Task { await weatherManager.refreshAll(force: true) }
-                        }
-                    }
-            }
-
-            Text("Show current temperature next to each world clock. Uses Open-Meteo (free, no account, no tracking). Network access required.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if settings.weatherEnabled {
-                HStack {
-                    Text("Temperature unit:")
-                        .font(.callout)
-                    Picker("", selection: $settings.temperatureUnit) {
-                        ForEach(TemperatureUnit.allCases) { unit in
-                            Text(unit.displayName).tag(unit)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(maxWidth: 200)
-                    .onChange(of: settings.temperatureUnit) { _ in
-                        Task { await weatherManager.refreshAll(force: true) }
-                    }
-                }
-            }
-        }
-    }
-
-    private var worldClocksSection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("World Clocks")
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                Button {
-                    showingAdd = true
-                } label: {
-                    Label("Add", systemImage: "plus")
-                }
-            }
-            .padding(16)
-
-            List {
-                ForEach(settings.worldClocks) { clock in
-                    SettingsClockRow(
-                        clock: clock,
-                        onLabelChange: { newLabel in
-                            settings.updateLabel(id: clock.id, label: newLabel)
-                        },
-                        onDelete: {
-                            settings.worldClocks.removeAll { $0.id == clock.id }
-                        }
-                    )
-                }
-                .onMove { from, to in
-                    settings.move(from: from, to: to)
-                }
-                .onDelete { idx in
-                    settings.remove(at: idx)
-                }
-            }
-            .listStyle(.inset)
         }
     }
 }
 
-// MARK: - Calendar source disclosure
+// Keep both edges aligned even when the selected city or language changes.
+private struct SettingsPopUp: NSViewRepresentable {
+    let titles: [String]
+    let selected: Int?
+    let select: (Int) -> Void
 
-struct CalendarSourceDisclosure: View {
-    let sourceTitle: String
-    let calendars: [EKCalendar]
-    @Binding var enabledIDs: Set<String>
-    let allCalendars: [EKCalendar]
-    let onChange: () -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(select) }
 
-    @State private var isExpanded = false
-
-    private var enabledInGroup: Int {
-        calendars.filter { enabledIDs.contains($0.calendarIdentifier) }.count
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: false)
+        button.target = context.coordinator
+        button.action = #selector(Coordinator.changed(_:))
+        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return button
     }
 
-    var body: some View {
-        DisclosureGroup(isExpanded: $isExpanded) {
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(calendars, id: \.calendarIdentifier) { cal in
-                    calendarRow(cal)
-                }
-                HStack(spacing: 12) {
-                    Button("All") { setAll(true) }
-                    Button("None") { setAll(false) }
-                }
-                .buttonStyle(.link)
-                .font(.caption)
-                .padding(.top, 2)
-            }
-            .padding(.leading, 18)
-            .padding(.top, 2)
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: sourceIcon)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 14)
-                Text(sourceTitle)
-                    .font(.system(size: 12, weight: .medium))
-                Spacer()
-                Text("\(enabledInGroup)/\(calendars.count)")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .monospacedDigit()
-            }
-            .contentShape(Rectangle())
-        }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSPopUpButton, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 250, height: nsView.intrinsicContentSize.height)
     }
 
-    private var sourceIcon: String {
-        let s = sourceTitle.lowercased()
-        if s.contains("icloud") { return "icloud" }
-        if s.contains("google") { return "g.circle" }
-        if s.contains("exchange") || s.contains("office") || s.contains("outlook") {
-            return "building.2"
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
+        context.coordinator.select = select
+        if button.itemTitles != titles {
+            button.removeAllItems()
+            // Insert directly into the menu to preserve cities with identical labels.
+            for title in titles {
+                button.menu?.addItem(withTitle: title, action: nil, keyEquivalent: "")
+            }
         }
-        if s.contains("subscribed") || s.contains("subscription") { return "antenna.radiowaves.left.and.right" }
-        if s.contains("local") || s.contains("on my") { return "internaldrive" }
-        return "calendar"
+        button.selectItem(at: selected ?? -1)
     }
 
-    private func calendarRow(_ cal: EKCalendar) -> some View {
-        let id = cal.calendarIdentifier
-        let isOn = Binding<Bool>(
-            get: { enabledIDs.contains(id) },
-            set: { newValue in
-                if newValue {
-                    enabledIDs.insert(id)
-                } else {
-                    enabledIDs.remove(id)
-                }
-                onChange()
-            }
-        )
-        return Toggle(isOn: isOn) {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(Color(nsColor: cal.color))
-                    .frame(width: 8, height: 8)
-                Text(cal.title)
-                    .font(.system(size: 12))
-            }
-        }
-        .toggleStyle(.checkbox)
-    }
+    final class Coordinator: NSObject {
+        var select: (Int) -> Void
+        init(_ select: @escaping (Int) -> Void) { self.select = select }
 
-    private func setAll(_ enabled: Bool) {
-        let ids = calendars.map(\.calendarIdentifier)
-        if enabled {
-            enabledIDs.formUnion(ids)
-        } else {
-            enabledIDs.subtract(ids)
-        }
-        onChange()
-    }
-}
-
-struct SettingsClockRow: View {
-    let clock: WorldClock
-    let onLabelChange: (String) -> Void
-    let onDelete: () -> Void
-
-    @State private var label: String = ""
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "line.3.horizontal")
-                .foregroundStyle(.tertiary)
-
-            VStack(alignment: .leading, spacing: 2) {
-                TextField("Label", text: $label)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13, weight: .medium))
-                    .onChange(of: label) { newValue in
-                        onLabelChange(newValue)
-                    }
-                Text(clock.timeZoneIdentifier)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            Button {
-                onDelete()
-            } label: {
-                Image(systemName: "minus.circle.fill")
-                    .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.borderless)
-        }
-        .padding(.vertical, 2)
-        .onAppear {
-            label = clock.label.isEmpty
-                ? WorldClock.prettify(identifier: clock.timeZoneIdentifier)
-                : clock.label
+        @objc func changed(_ sender: NSPopUpButton) {
+            if sender.indexOfSelectedItem >= 0 { select(sender.indexOfSelectedItem) }
         }
     }
 }

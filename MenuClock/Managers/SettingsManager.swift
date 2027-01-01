@@ -1,15 +1,19 @@
 import Foundation
 import Combine
+import SwiftUI
 
 final class SettingsManager: ObservableObject {
     static let shared = SettingsManager()
 
-    /// Stable synthetic ID used for the always-shown "local" clock at the top
-    /// of the dropdown. Chosen so WeatherManager snapshots key cleanly by UUID.
     static let localClockID = UUID(uuidString: "00000000-0000-0000-0000-0000000C10CA")!
 
     @Published var worldClocks: [WorldClock] {
-        didSet { persistClocks() }
+        didSet {
+            persistClocks()
+            if secondaryClockID != secondaryClock?.id {
+                secondaryClockID = secondaryClock?.id
+            }
+        }
     }
 
     @Published var menuBarMode: MenuBarMode {
@@ -28,12 +32,25 @@ final class SettingsManager: ObservableObject {
         }
     }
 
-    @Published var weatherEnabled: Bool {
-        didSet { UserDefaults.standard.set(weatherEnabled, forKey: Keys.weatherEnabled) }
+    @Published var useSecondaryReference: Bool {
+        didSet { UserDefaults.standard.set(useSecondaryReference, forKey: Keys.useSecondaryReference) }
     }
 
-    @Published var temperatureUnit: TemperatureUnit {
-        didSet { UserDefaults.standard.set(temperatureUnit.rawValue, forKey: Keys.temperatureUnit) }
+    // A single visible clock always supplies its own date and comparison zone.
+    var referenceClock: WorldClock? {
+        switch menuBarMode {
+        case .primaryOnly: return nil
+        case .secondaryOnly: return secondaryClock
+        case .primaryPlusSecondary: return useSecondaryReference ? secondaryClock : nil
+        }
+    }
+
+    var referenceZone: TimeZone { referenceClock?.timeZone ?? .current }
+
+    private var localeObserver: AnyCancellable?
+
+    @Published var language: AppLanguage {
+        didSet { UserDefaults.standard.set(language.rawValue, forKey: Keys.language) }
     }
 
     @Published var showPrimaryLabel: Bool {
@@ -60,14 +77,6 @@ final class SettingsManager: ObservableObject {
         didSet { UserDefaults.standard.set(timeFormat.rawValue, forKey: Keys.timeFormat) }
     }
 
-    /// Identifiers of calendars that should contribute events to the dropdown.
-    /// Empty set means "all calendars" — sane first-run default.
-    @Published var enabledCalendarIdentifiers: Set<String> {
-        didSet {
-            UserDefaults.standard.set(Array(enabledCalendarIdentifiers), forKey: Keys.enabledCalendarIDs)
-        }
-    }
-
     @Published var hasCompletedOnboarding: Bool {
         didSet { UserDefaults.standard.set(hasCompletedOnboarding, forKey: Keys.hasCompletedOnboarding) }
     }
@@ -80,9 +89,6 @@ final class SettingsManager: ObservableObject {
         return worldClocks.first
     }
 
-    /// A synthetic "local" WorldClock derived from the system time zone,
-    /// with coordinates resolved via the bundled city database so weather
-    /// can be fetched for it. Not persisted.
     var localClock: WorldClock {
         let tz = TimeZone.current
         let identifier = tz.identifier
@@ -90,9 +96,7 @@ final class SettingsManager: ObservableObject {
         return WorldClock(
             id: Self.localClockID,
             timeZoneIdentifier: identifier,
-            label: city?.name ?? WorldClock.prettify(identifier: identifier),
-            latitude: city?.latitude,
-            longitude: city?.longitude
+            label: city?.name ?? WorldClock.prettify(identifier: identifier)
         )
     }
 
@@ -100,15 +104,14 @@ final class SettingsManager: ObservableObject {
         static let worldClocks = "worldClocks"
         static let menuBarMode = "menuBarMode"
         static let secondaryID = "secondaryClockID"
-        static let weatherEnabled = "weatherEnabled"
-        static let temperatureUnit = "temperatureUnit"
+        static let useSecondaryReference = "useSecondaryReference"
+        static let language = "language"
         static let showPrimaryLabel = "showPrimaryLabel"
         static let menuBarDateStyle = "menuBarDateStyle"
         static let menuBarClockOrder = "menuBarClockOrder"
         static let menuBarDatePosition = "menuBarDatePosition"
         static let menuBarSeparator = "menuBarSeparator"
         static let timeFormat = "timeFormat"
-        static let enabledCalendarIDs = "enabledCalendarIDs"
         static let hasCompletedOnboarding = "hasCompletedOnboarding"
     }
 
@@ -136,20 +139,9 @@ final class SettingsManager: ObservableObject {
             self.secondaryClockID = nil
         }
 
-        if defaults.object(forKey: Keys.weatherEnabled) != nil {
-            self.weatherEnabled = defaults.bool(forKey: Keys.weatherEnabled)
-        } else {
-            self.weatherEnabled = false
-        }
-
-        if let raw = defaults.string(forKey: Keys.temperatureUnit),
-           let unit = TemperatureUnit(rawValue: raw) {
-            self.temperatureUnit = unit
-        } else {
-            // Default to Fahrenheit in the US, Celsius everywhere else.
-            let usesMetric = Locale.current.measurementSystem != .us
-            self.temperatureUnit = usesMetric ? .celsius : .fahrenheit
-        }
+        self.useSecondaryReference = defaults.bool(forKey: Keys.useSecondaryReference)
+        self.language = defaults.string(forKey: Keys.language)
+            .flatMap(AppLanguage.init(rawValue:)) ?? .system
 
         if defaults.object(forKey: Keys.showPrimaryLabel) != nil {
             self.showPrimaryLabel = defaults.bool(forKey: Keys.showPrimaryLabel)
@@ -192,13 +184,16 @@ final class SettingsManager: ObservableObject {
             self.timeFormat = .automatic
         }
 
-        if let arr = defaults.array(forKey: Keys.enabledCalendarIDs) as? [String] {
-            self.enabledCalendarIdentifiers = Set(arr)
-        } else {
-            self.enabledCalendarIdentifiers = []
-        }
-
         self.hasCompletedOnboarding = defaults.bool(forKey: Keys.hasCompletedOnboarding)
+        self.secondaryClockID = secondaryClock?.id
+        persistClocks() // Keep generated IDs stable across launches.
+
+        localeObserver = NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self, self.language == .system else { return }
+                self.language = .system
+            }
     }
 
     // MARK: - Mutations
@@ -229,12 +224,9 @@ final class SettingsManager: ObservableObject {
 
     private static func defaultClocks() -> [WorldClock] {
         [
-            WorldClock(timeZoneIdentifier: "America/New_York", label: "New York",
-                       latitude: 40.7128, longitude: -74.0060),
-            WorldClock(timeZoneIdentifier: "Europe/London", label: "London",
-                       latitude: 51.5074, longitude: -0.1278),
-            WorldClock(timeZoneIdentifier: "Asia/Tokyo", label: "Tokyo",
-                       latitude: 35.6895, longitude: 139.6917)
+            WorldClock(timeZoneIdentifier: "America/New_York", label: "New York"),
+            WorldClock(timeZoneIdentifier: "Europe/London", label: "London"),
+            WorldClock(timeZoneIdentifier: "Asia/Tokyo", label: "Tokyo")
         ]
     }
 }

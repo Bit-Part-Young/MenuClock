@@ -23,47 +23,7 @@ final class MenuBarViewModel: ObservableObject {
             .sink { _ in recompute() }
             .store(in: &cancellables)
 
-        settings.$menuBarMode
-            .receive(on: RunLoop.main)
-            .sink { _ in recompute() }
-            .store(in: &cancellables)
-
-        settings.$worldClocks
-            .receive(on: RunLoop.main)
-            .sink { _ in recompute() }
-            .store(in: &cancellables)
-
-        settings.$secondaryClockID
-            .receive(on: RunLoop.main)
-            .sink { _ in recompute() }
-            .store(in: &cancellables)
-
-        settings.$showPrimaryLabel
-            .receive(on: RunLoop.main)
-            .sink { _ in recompute() }
-            .store(in: &cancellables)
-
-        settings.$menuBarSeparator
-            .receive(on: RunLoop.main)
-            .sink { _ in recompute() }
-            .store(in: &cancellables)
-
-        settings.$timeFormat
-            .receive(on: RunLoop.main)
-            .sink { _ in recompute() }
-            .store(in: &cancellables)
-
-        settings.$menuBarDateStyle
-            .receive(on: RunLoop.main)
-            .sink { _ in recompute() }
-            .store(in: &cancellables)
-
-        settings.$menuBarClockOrder
-            .receive(on: RunLoop.main)
-            .sink { _ in recompute() }
-            .store(in: &cancellables)
-
-        settings.$menuBarDatePosition
+        settings.objectWillChange
             .receive(on: RunLoop.main)
             .sink { _ in recompute() }
             .store(in: &cancellables)
@@ -76,9 +36,13 @@ final class MenuBarViewModel: ObservableObject {
 
         // Build the clock portion(s)
         let clockString: String
+        let dateZone = settings.referenceZone
         switch settings.menuBarMode {
         case .primaryOnly:
             clockString = TimeFormatting.timeString(for: now, in: .current, style: style)
+
+        case .secondaryOnly:
+            clockString = TimeFormatting.timeString(for: now, in: dateZone, style: style)
 
         case .primaryPlusSecondary:
             let primaryTime = TimeFormatting.timeString(for: now, in: .current, style: style)
@@ -90,7 +54,7 @@ final class MenuBarViewModel: ObservableObject {
             let secondaryTZ = TimeZone(identifier: secondary.timeZoneIdentifier) ?? .current
             let secondaryTime = TimeFormatting.timeString(for: now, in: secondaryTZ, style: style)
 
-            let primaryPart: String
+            var primaryPart: String
             if settings.showPrimaryLabel {
                 primaryPart = "\(shortCode(forTimeZone: .current)) \(primaryTime)"
             } else {
@@ -99,7 +63,21 @@ final class MenuBarViewModel: ObservableObject {
 
             let secondaryCode = shortCode(fromLabel: secondary.label)
                 ?? shortCode(forTimeZone: secondaryTZ)
-            let secondaryPart = "\(secondaryCode) \(secondaryTime)"
+            var secondaryPart = "\(secondaryCode) \(secondaryTime)"
+
+            let comparingLocal = settings.referenceClock != nil
+            let days = TimeFormatting.dayDifference(at: now, in: comparingLocal ? .current : secondaryTZ,
+                                                    from: dateZone)
+            if days != 0 {
+                let sign = days > 0 ? "+" : "−"
+                let unit = settings.language.text("d", " 天")
+                let marker = " (\(sign)\(abs(days))\(unit))"
+                if comparingLocal {
+                    primaryPart += marker
+                } else {
+                    secondaryPart += marker
+                }
+            }
 
             let rawSep = settings.menuBarSeparator.rawValue
             let separator = settings.menuBarSeparator == .space ? "  " : " \(rawSep) "
@@ -118,8 +96,8 @@ final class MenuBarViewModel: ObservableObject {
             return clockString
         }
         let df = DateFormatter()
-        df.locale = .current
-        df.timeZone = .current
+        df.locale = settings.language.locale
+        df.timeZone = dateZone
         df.setLocalizedDateFormatFromTemplate(template)
         let dateString = df.string(from: now)
 

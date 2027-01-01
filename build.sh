@@ -19,33 +19,13 @@ swiftc \
   -parse-as-library \
   -O \
   -o "$BIN" \
-  MenuClock/MenuClockApp.swift \
-  MenuClock/AppDelegate.swift \
-  MenuClock/Models/WorldClock.swift \
-  MenuClock/Models/AppSettings.swift \
-  MenuClock/Managers/SettingsManager.swift \
-  MenuClock/Managers/ClockTicker.swift \
-  MenuClock/Managers/CalendarManager.swift \
-  MenuClock/Managers/CityDatabase.swift \
-  MenuClock/Managers/WeatherManager.swift \
-  MenuClock/Managers/TimeFormatting.swift \
-  MenuClock/Managers/LaunchAtLoginManager.swift \
-  MenuClock/Managers/MeetingLinkDetector.swift \
-  MenuClock/ViewModels/MenuBarViewModel.swift \
-  MenuClock/Views/MenuBarTitleView.swift \
-  MenuClock/Views/DropdownView.swift \
-  MenuClock/Views/WorldClockRow.swift \
-  MenuClock/Views/EventRow.swift \
-  MenuClock/Views/SettingsView.swift \
-  MenuClock/Views/TimeZonePickerView.swift \
-  MenuClock/Views/OnboardingView.swift \
-  MenuClock/Views/AboutView.swift \
-  MenuClock/Views/MeetingPlannerView.swift
+  MenuClock/*.swift MenuClock/{Models,Managers,ViewModels,Views}/*.swift
 
 echo "→ Assembling .app bundle…"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/MenuClock"
+cp LICENSE "$APP/Contents/Resources/LICENSE"
 
 if [ ! -f build/AppIcon.icns ]; then
   echo "→ Generating app icon…"
@@ -54,15 +34,11 @@ if [ ! -f build/AppIcon.icns ]; then
 fi
 cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
-if [ -f MenuClock/Resources/cities.tsv ]; then
-  cp MenuClock/Resources/cities.tsv "$APP/Contents/Resources/cities.tsv"
-else
-  echo "⚠️  MenuClock/Resources/cities.tsv missing — run build/fetch_cities.sh" >&2
-fi
+cp MenuClock/Resources/cities.tsv "$APP/Contents/Resources/cities.tsv"
 
 cp MenuClock/Resources/Info.plist "$APP/Contents/Info.plist"
 plutil -replace CFBundleExecutable -string "MenuClock"        "$APP/Contents/Info.plist"
-plutil -replace CFBundleIdentifier -string "com.menuclock.MenuClock" "$APP/Contents/Info.plist"
+plutil -replace CFBundleIdentifier -string "io.github.bit-part-young.MenuClock" "$APP/Contents/Info.plist"
 plutil -replace CFBundleName       -string "MenuClock"        "$APP/Contents/Info.plist"
 # Insert or replace CFBundleIconFile
 plutil -remove CFBundleIconFile "$APP/Contents/Info.plist" 2>/dev/null || true

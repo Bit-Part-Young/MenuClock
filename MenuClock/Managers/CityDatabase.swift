@@ -6,13 +6,9 @@ struct City: Identifiable, Hashable {
     let asciiName: String    // ASCII fallback for search: "Reykjavik"
     let countryCode: String  // ISO 3166-1 alpha-2: "IS"
     let admin1: String       // Full state/province/region name: "Idaho" (may be empty)
-    let population: Int
     let timeZoneIdentifier: String
-    let latitude: Double
-    let longitude: Double
-
     var countryName: String {
-        Locale.current.localizedString(forRegionCode: countryCode) ?? countryCode
+        SettingsManager.shared.language.locale.localizedString(forRegionCode: countryCode) ?? countryCode
     }
 
     /// "Idaho, United States" or "United States" when admin1 is empty.
@@ -28,7 +24,7 @@ struct City: Identifiable, Hashable {
 final class CityDatabase {
     static let shared = CityDatabase()
 
-    private(set) var cities: [City] = []
+    private var cities: [City] = []
     private var loaded = false
 
     /// Most populous city per IANA time zone. Built lazily on first lookup.
@@ -38,7 +34,7 @@ final class CityDatabase {
     private init() {}
 
     /// Load synchronously from the main bundle. Cheap (~40ms) for ~68k rows.
-    func loadIfNeeded() {
+    private func loadIfNeeded() {
         guard !loaded else { return }
         loaded = true
 
@@ -54,20 +50,14 @@ final class CityDatabase {
 
         data.enumerateLines { line, _ in
             let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
-            guard fields.count >= 8 else { return }
-            let population = Int(fields[4]) ?? 0
-            let lat = Double(fields[6]) ?? 0
-            let lng = Double(fields[7]) ?? 0
+            guard fields.count == 5 else { return }
             result.append(City(
                 id: id,
                 name: String(fields[0]),
                 asciiName: String(fields[1]),
                 countryCode: String(fields[2]),
                 admin1: String(fields[3]),
-                population: population,
-                timeZoneIdentifier: String(fields[5]),
-                latitude: lat,
-                longitude: lng
+                timeZoneIdentifier: String(fields[4])
             ))
             id += 1
         }

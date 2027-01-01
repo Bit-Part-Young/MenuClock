@@ -1,6 +1,6 @@
 #!/bin/bash
 # Fetch & prep the GeoNames cities5000 dataset with admin1 (state/province)
-# names and coordinates resolved, written to MenuClock/Resources/cities.tsv.
+# names resolved, written to MenuClock/Resources/cities.tsv.
 # Data © GeoNames (https://www.geonames.org), licensed under CC BY 4.0.
 set -euo pipefail
 
@@ -31,22 +31,20 @@ unzip -q -o "$TMP/cities5000.zip" -d "$TMP"
 #   2 asciiname      (for search)
 #   3 country code   (ISO alpha-2)
 #   4 admin1 name    (resolved state/province/region; may be empty)
-#   5 population     (integer)
-#   6 timezone       (IANA)
-#   7 latitude       (float)
-#   8 longitude      (float)
+#   5 timezone       (IANA)
+# Keep population temporarily in column 6 for sorting.
 echo "→ Joining admin1 names and projecting columns…"
 awk -F'\t' 'BEGIN{OFS="\t"}
   NR==FNR { a1[$1] = $2; next }
   {
     key = $9 "." $11
     admin = (key in a1) ? a1[key] : ""
-    print $2, $3, $9, admin, $15, $18, $5, $6
+    print $2, $3, $9, admin, $18, $15
   }
 ' "$TMP/admin1CodesASCII.txt" "$TMP/cities5000.txt" > "$TMP/joined.tsv"
 
 echo "→ Sorting by population (descending)…"
-sort -t$'\t' -k5,5 -nr "$TMP/joined.tsv" > "$OUT"
+sort -t$'\t' -k6,6 -nr "$TMP/joined.tsv" | cut -f1-5 > "$OUT"
 
 LINES=$(wc -l < "$OUT" | tr -d ' ')
 SIZE=$(du -h "$OUT" | cut -f1)
